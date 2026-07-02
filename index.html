@@ -209,7 +209,7 @@
     charm:'moon', color:'#a8c6ff',
     len:50, spd:50, flow:55, twist:35,
     grain:40, relief:60, breathSens:70,
-    tiltX:0, tiltY:0, blowPower:0,
+    tiltX:0, tiltY:0, blowPower:0, blowAng:0,
   };
   let cx=()=>W/2 + S.tiltX;
   let cy=()=>H/2 + S.tiltY;
@@ -336,9 +336,9 @@
       let ay = -k*spd*(S.y-cy()) - 0.28*S.vy;
       if(S.auto){ ax += Math.cos(t*1.7)*38*spd; ay += Math.sin(t*1.15)*30*spd; }
       if(S.blowPower>0.01){
-        ax += (Math.random()-0.5)*S.blowPower*1100;
-        ay += (Math.random()-0.3)*S.blowPower*900;
-        S.blowPower*=0.9;
+        ax += Math.cos(S.blowAng)*S.blowPower*2600;
+        ay += Math.sin(S.blowAng)*S.blowPower*1600;
+        S.blowPower*=0.95;
       }
       S.vx+=ax*dt; S.vy+=ay*dt;
       S.x+=S.vx*dt; S.y+=S.vy*dt;
@@ -476,7 +476,10 @@
     const th = 0.012 + (100-S.breathSens)/100*0.08;
     const level=Math.min(1, rms/(th*3));
     document.getElementById('breathFill').style.width=(level*100)+'%';
-    if(rms>th) S.blowPower=Math.min(1, S.blowPower + rms*1.6);
+    if(rms>th){
+      if(S.blowPower<0.05) S.blowAng=(Math.random()*0.9-0.45)+(Math.random()<0.5?0:Math.PI); // ほぼ横向きの風
+      S.blowPower=Math.min(1, S.blowPower + rms*2.2);
+    }
     requestAnimationFrame(pollBlow);
   }
 
