@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ふかふかサンドアート</title>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --night:#101024;
+    --night2:#1a1a38;
+    --mist:rgba(180,190,255,.12);
+    --line:rgba(180,190,255,.22);
+    --text:#e9e6f7;
+    --dim:#9a97c0;
+    --nemo:#a8c6ff;
+    --honey:#f4c56a;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden}
+  body{
+    background:var(--night);
+    color:var(--text);
+    font-family:"Zen Maru Gothic",system-ui,sans-serif;
+    touch-action:none;
+  }
+  #stage{position:fixed;inset:0}
+  canvas{position:absolute;inset:0;width:100%;height:100%}
+
+  /* ヘッダー */
+  header{
+    position:fixed;top:0;left:0;right:0;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:12px 16px;pointer-events:none;z-index:5;
+  }
+  header h1{
+    font-size:15px;font-weight:500;letter-spacing:.14em;color:var(--dim);
+  }
+  header h1 b{color:var(--nemo);font-weight:700}
+  #hint{
+    font-size:11px;color:var(--dim);letter-spacing:.06em;
+    opacity:.9;transition:opacity 1.2s;
+  }
+
+  /* 下のボタン列 */
+  #dock{
+    position:fixed;left:0;right:0;bottom:0;z-index:6;
+    display:flex;gap:8px;justify-content:center;
+    padding:10px 12px calc(12px + env(safe-area-inset-bottom));
+  }
+  .btn{
+    font-family:inherit;font-size:12px;letter-spacing:.05em;
+    color:var(--text);
+    background:rgba(26,26,56,.72);
+    border:1px solid var(--line);
+    border-radius:999px;
+    padding:9px 14px;
+    backdrop-filter:blur(8px);
+    cursor:pointer;
+    transition:background .2s,border-color .2s,color .2s;
+  }
+  .btn:active{background:rgba(168,198,255,.22)}
+  .btn.on{border-color:var(--honey);color:var(--honey)}
+  .btn:focus-visible{outline:2px solid var(--nemo);outline-offset:2px}
+
+  /* 設定パネル */
+  #panel{
+    position:fixed;left:0;right:0;bottom:0;z-index:7;
+    background:rgba(16,16,40,.92);
+    border-top:1px solid var(--line);
+    backdrop-filter:blur(14px);
+    border-radius:20px 20px 0 0;
+    padding:16px 20px calc(20px + env(safe-area-inset-bottom));
+    transform:translateY(105%);
+    transition:transform .35s cubic-bezier(.22,.9,.3,1);
+    max-height:72vh;overflow-y:auto;
+  }
+  #panel.open{transform:translateY(0)}
+  #panel h2{
+    font-size:12px;color:var(--dim);letter-spacing:.18em;
+    margin:14px 0 8px;font-weight:500;
+  }
+  #panel h2:first-child{margin-top:0}
+  .row{display:flex;align-items:center;gap:12px;margin:8px 0}
+  .row label{font-size:12px;color:var(--text);width:6.5em;flex-shrink:0}
+  input[type=range]{
+    flex:1;accent-color:var(--nemo);height:26px;
+  }
+  input[type=color]{
+    width:44px;height:32px;border:none;border-radius:8px;
+    background:none;cursor:pointer;padding:0;
+  }
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{
+    font-family:inherit;font-size:12px;color:var(--text);
+    background:var(--mist);border:1px solid transparent;
+    border-radius:999px;padding:7px 13px;cursor:pointer;
+  }
+  .chip.on{border-color:var(--honey);color:var(--honey)}
+  .note{font-size:10.5px;color:var(--dim);margin-top:4px;line-height:1.6}
+  #closePanel{
+    display:block;margin:18px auto 0;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="sand"></canvas>
+  <canvas id="fg"></canvas>
+</div>
+
+<header>
+  <h1><b>ふかふか</b>サンドアート</h1>
+  <span id="hint">チャームをつまんで、ぽいっとしてみて</span>
+</header>
+
+<div id="dock">
+  <button class="btn" id="bSwing">ゆらす</button>
+  <button class="btn" id="bAuto">自動</button>
+  <button class="btn" id="bTilt">傾き</button>
+  <button class="btn" id="bBlow">息</button>
+  <button class="btn" id="bSound">音</button>
+  <button class="btn" id="bMore">設定</button>
+</div>
+
+<div id="panel">
+  <h2>チャーム</h2>
+  <div class="chips" id="charms">
+    <button class="chip on" data-c="moon">三日月</button>
+    <button class="chip" data-c="drop">雫</button>
+    <button class="chip" data-c="star">星</button>
+    <button class="chip" data-c="gem">結晶</button>
+  </div>
+
+  <h2>砂の色</h2>
+  <div class="row">
+    <label for="col">色をえらぶ</label>
+    <input type="color" id="col" value="#a8c6ff">
+    <button class="chip" id="bRainbow">虹色モード</button>
+  </div>
+
+  <h2>ゆれの調整</h2>
+  <div class="row"><label for="rLen">振り子の長さ</label><input type="range" id="rLen" min="0" max="100" value="50"></div>
+  <div class="row"><label for="rSpd">ゆれの速さ</label><input type="range" id="rSpd" min="0" max="100" value="50"></div>
+  <div class="row"><label for="rFlow">砂の量</label><input type="range" id="rFlow" min="0" max="100" value="55"></div>
+  <div class="row"><label for="rTwist">模様のねじれ</label><input type="range" id="rTwist" min="0" max="100" value="35"></div>
+  <p class="note">「ねじれ」を上げると、渦やお花みたいな軌道になるよ。</p>
+
+  <h2>そのほか</h2>
+  <div class="chips">
+    <button class="chip" id="bSave">模様を画像で保存</button>
+    <button class="chip" id="bReset">砂をリセット</button>
+  </div>
+  <p class="note">傾きと息は、はじめて押したときにスマホが許可を聞いてくることがあるよ。</p>
+
+  <button class="btn" id="closePanel">とじる</button>
+</div>
+
+<script>
+(() => {
+  const sandC = document.getElementById('sand');
+  const fgC = document.getElementById('fg');
+  const sctx = sandC.getContext('2d');
+  const fctx = fgC.getContext('2d');
+  let W=0, H=0, DPR=Math.min(devicePixelRatio||1, 2);
+
+  function resize(keep=true){
+    let saved=null;
+    if(keep && W>0){ saved=document.createElement('canvas'); saved.width=sandC.width; saved.height=sandC.height; saved.getContext('2d').drawImage(sandC,0,0); }
+    W=innerWidth; H=innerHeight;
+    for(const c of [sandC,fgC]){ c.width=W*DPR; c.height=H*DPR; }
+    sctx.setTransform(DPR,0,0,DPR,0,0);
+    fctx.setTransform(DPR,0,0,DPR,0,0);
+    paintNight();
+    if(saved) sctx.drawImage(saved,0,0,saved.width/DPR,saved.height/DPR);
+  }
+
+  function paintNight(){
+    const g=sctx.createRadialGradient(W/2,H*0.42,0,W/2,H*0.42,Math.max(W,H)*0.75);
+    g.addColorStop(0,'#1a1a38'); g.addColorStop(1,'#101024');
+    sctx.fillStyle=g; sctx.fillRect(0,0,W,H);
+    // 遠い星をうっすら
+    sctx.save();
+    for(let i=0;i<70;i++){
+      sctx.globalAlpha=Math.random()*0.28+0.04;
+      sctx.fillStyle='#cfd6ff';
+      const r=Math.random()*1.1+0.3;
+      sctx.beginPath();
+      sctx.arc(Math.random()*W,Math.random()*H,r,0,7);
+      sctx.fill();
+    }
+    sctx.restore();
+  }
+
+  // ---- 物理（ばね振り子） ----
+  const S = {
+    x:0,y:0, vx:0,vy:0,
+    grabbed:false,
+    auto:false, tilt:false, blow:false, sound:false,
+    rainbow:false, hue:220,
+    charm:'moon',
+    color:'#a8c6ff',
+    len:50, spd:50, flow:55, twist:35,
+    tiltX:0, tiltY:0,
+    blowPower:0,
+  };
+  let cx=()=>W/2 + S.tiltX;
+  let cy=()=>H/2 + S.tiltY;
+
+  function reset(){ paintNight(); }
+  function centerBob(){ S.x=W/2; S.y=H*0.34; S.vx=0; S.vy=0; }
+
+  // ---- 砂を落とす ----
+  function dropSand(px,py,speed){
+    const n = Math.round((S.flow/100)*7)+1;
+    let hue;
+    if(S.rainbow){ S.hue=(S.hue+0.25)%360; hue=S.hue; }
+    for(let i=0;i<n;i++){
+      const jx=(Math.random()-0.5)*4.5, jy=(Math.random()-0.5)*4.5;
+      const r=Math.random()*1.4+0.5;
+      const a=Math.min(0.5, 0.12 + speed*0.002);
+      sctx.globalAlpha=a;
+      sctx.fillStyle = S.rainbow ? `hsl(${(hue+i*4)%360} 85% 72%)` : S.color;
+      sctx.beginPath();
+      sctx.arc(px+jx,py+jy,r,0,7);
+      sctx.fill();
+    }
+    sctx.globalAlpha=1;
+  }
+
+  // ---- チャーム描画 ----
+  function drawCharm(x,y,ang){
+    fctx.save();
+    fctx.translate(x,y);
+    fctx.rotate(ang*0.35);
+    fctx.shadowColor='rgba(244,197,106,.85)';
+    fctx.shadowBlur=14;
+    fctx.fillStyle='#f4e2b8';
+    fctx.strokeStyle='#f4c56a';
+    fctx.lineWidth=1.4;
+    fctx.beginPath();
+    if(S.charm==='moon'){
+      fctx.arc(0,0,11,Math.PI*0.35,Math.PI*1.65,false);
+      fctx.arc(4.5,0,8.5,Math.PI*1.5,Math.PI*0.5,true);
+    } else if(S.charm==='drop'){
+      fctx.moveTo(0,-13);
+      fctx.bezierCurveTo(9,-2,9,7,0,11);
+      fctx.bezierCurveTo(-9,7,-9,-2,0,-13);
+    } else if(S.charm==='star'){
+      for(let i=0;i<5;i++){
+        const a1=-Math.PI/2+i*2*Math.PI/5, a2=a1+Math.PI/5;
+        fctx.lineTo(Math.cos(a1)*12,Math.sin(a1)*12);
+        fctx.lineTo(Math.cos(a2)*5.5,Math.sin(a2)*5.5);
+      }
+      fctx.closePath();
+    } else {
+      fctx.moveTo(0,-13); fctx.lineTo(9,0); fctx.lineTo(0,13); fctx.lineTo(-9,0); fctx.closePath();
+    }
+    fctx.fill(); fctx.stroke();
+    fctx.restore();
+  }
+
+  // ---- メインループ ----
+  let last=performance.now(), t=0;
+  function loop(now){
+    const dt=Math.min((now-last)/1000, 0.033); last=now; t+=dt;
+    if(!S.grabbed){
+      const k = 2.2 + (100-S.len)/100*6.0;      // 長いほどゆっくり
+      const kx = k*(1 + S.twist/100*0.45);       // ねじれ＝x/yの周期差
+      const spd = 0.5 + S.spd/100*1.6;
+      let ax = -kx*spd*(S.x-cx()) - 0.28*S.vx;
+      let ay = -k*spd*(S.y-cy()) - 0.28*S.vy;
+      if(S.auto){ ax += Math.cos(t*1.7)*38*spd; ay += Math.sin(t*1.15)*30*spd; }
+      if(S.blowPower>0){
+        ax += (Math.random()-0.5)*S.blowPower*900;
+        ay += (Math.random()-0.5)*S.blowPower*900;
+        S.blowPower*=0.9;
+      }
+      S.vx+=ax*dt; S.vy+=ay*dt;
+      S.x+=S.vx*dt; S.y+=S.vy*dt;
+    }
+    const speed=Math.hypot(S.vx,S.vy);
+    if(speed>3 || S.grabbed) dropSand(S.x,S.y,speed);
+
+    // 前景：糸とチャーム
+    fctx.clearRect(0,0,W,H);
+    fctx.strokeStyle='rgba(180,190,255,.35)';
+    fctx.lineWidth=1;
+    fctx.beginPath();
+    fctx.moveTo(cx(), -4);
+    fctx.quadraticCurveTo(cx(), S.y*0.45, S.x, S.y);
+    fctx.stroke();
+    drawCharm(S.x,S.y, Math.atan2(S.x-cx(), 200));
+
+    requestAnimationFrame(loop);
+  }
+
+  // ---- 操作：つまんで投げる／スワイプで押す ----
+  let px=0,py=0,pt=0;
+  fgC.addEventListener('pointerdown',e=>{
+    const d=Math.hypot(e.clientX-S.x,e.clientY-S.y);
+    px=e.clientX; py=e.clientY; pt=performance.now();
+    if(d<60){ S.grabbed=true; fgC.setPointerCapture(e.pointerId); }
+    fadeHint();
+  });
+  fgC.addEventListener('pointermove',e=>{
+    if(S.grabbed){
+      const nt=performance.now(), dts=Math.max((nt-pt)/1000,0.008);
+      S.vx=(e.clientX-px)/dts*0.55; S.vy=(e.clientY-py)/dts*0.55;
+      S.x=e.clientX; S.y=e.clientY;
+      px=e.clientX; py=e.clientY; pt=nt;
+    } else if(e.buttons||e.pointerType==='touch'){
+      // 近くをスワイプ→そよ風で押す
+      const d=Math.hypot(e.clientX-S.x,e.clientY-S.y);
+      if(d<160){ S.vx+=(e.clientX-px)*1.4; S.vy+=(e.clientY-py)*1.4; }
+      px=e.clientX; py=e.clientY;
+    }
+  });
+  fgC.addEventListener('pointerup',()=>{ S.grabbed=false; });
+
+  // ---- ボタン類 ----
+  const $=id=>document.getElementById(id);
+  $('bSwing').onclick=()=>{ S.vx+=(Math.random()-0.5)*900; S.vy+=(Math.random()-0.5)*700; fadeHint(); };
+  $('bAuto').onclick=e=>{ S.auto=!S.auto; e.target.classList.toggle('on',S.auto); };
+  $('bReset').onclick=()=>reset();
+  $('bMore').onclick=()=>$('panel').classList.add('open');
+  $('closePanel').onclick=()=>$('panel').classList.remove('open');
+  $('bRainbow').onclick=e=>{ S.rainbow=!S.rainbow; e.target.classList.toggle('on',S.rainbow); };
+  $('col').oninput=e=>{ S.color=e.target.value; S.rainbow=false; $('bRainbow').classList.remove('on'); };
+  $('rLen').oninput=e=>S.len=+e.target.value;
+  $('rSpd').oninput=e=>S.spd=+e.target.value;
+  $('rFlow').oninput=e=>S.flow=+e.target.value;
+  $('rTwist').oninput=e=>S.twist=+e.target.value;
+  document.querySelectorAll('#charms .chip').forEach(ch=>{
+    ch.onclick=()=>{
+      document.querySelectorAll('#charms .chip').forEach(c=>c.classList.remove('on'));
+      ch.classList.add('on'); S.charm=ch.dataset.c;
+    };
+  });
+
+  // 保存
+  $('bSave').onclick=()=>{
+    const out=document.createElement('canvas');
+    out.width=sandC.width; out.height=sandC.height;
+    out.getContext('2d').drawImage(sandC,0,0);
+    out.toBlob(b=>{
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(b);
+      const d=new Date(), z=n=>String(n).padStart(2,'0');
+      a.download=`sandart_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}.png`;
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    },'image/png');
+  };
+
+  // ---- 傾きセンサー ----
+  $('bTilt').onclick=async e=>{
+    if(!S.tilt){
+      try{
+        if(typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
+          const p=await DeviceOrientationEvent.requestPermission();
+          if(p!=='granted') return;
+        }
+        addEventListener('deviceorientation',onTilt);
+        S.tilt=true;
+      }catch(_){ return; }
+    } else {
+      removeEventListener('deviceorientation',onTilt);
+      S.tilt=false; S.tiltX=0; S.tiltY=0;
+    }
+    e.target.classList.toggle('on',S.tilt);
+  };
+  function onTilt(e){
+    if(e.gamma==null) return;
+    S.tiltX = Math.max(-1,Math.min(1,e.gamma/40)) * W*0.28;
+    S.tiltY = Math.max(-1,Math.min(1,(e.beta-45)/40)) * H*0.18;
+  }
+
+  // ---- 息（マイク） ----
+  let mic=null, analyser=null, micData=null;
+  $('bBlow').onclick=async e=>{
+    if(!S.blow){
+      try{
+        const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+        const ac=new (window.AudioContext||webkitAudioContext)();
+        mic=ac.createMediaStreamSource(stream);
+        analyser=ac.createAnalyser(); analyser.fftSize=512;
+        micData=new Uint8Array(analyser.fftSize);
+        mic.connect(analyser);
+        S.blow=true;
+        pollBlow();
+      }catch(_){ return; }
+    } else {
+      S.blow=false;
+      if(mic){ mic.mediaStream.getTracks().forEach(t=>t.stop()); mic=null; }
+    }
+    e.target.classList.toggle('on',S.blow);
+  };
+  function pollBlow(){
+    if(!S.blow||!analyser) return;
+    analyser.getByteTimeDomainData(micData);
+    let sum=0;
+    for(let i=0;i<micData.length;i++){ const v=(micData[i]-128)/128; sum+=v*v; }
+    const rms=Math.sqrt(sum/micData.length);
+    if(rms>0.09) S.blowPower=Math.min(1, S.blowPower + rms*0.8);
+    requestAnimationFrame(pollBlow);
+  }
+
+  // ---- 環境音 ----
+  let audioCtx=null, gain=null;
+  $('bSound').onclick=e=>{
+    if(!S.sound){
+      audioCtx=audioCtx||new (window.AudioContext||webkitAudioContext)();
+      gain=audioCtx.createGain(); gain.gain.value=0;
+      // やわらかいノイズ＋低いパッド
+      const buf=audioCtx.createBuffer(1,audioCtx.sampleRate*2,audioCtx.sampleRate);
+      const d=buf.getChannelData(0);
+      let lp=0;
+      for(let i=0;i<d.length;i++){ lp=lp*0.985+(Math.random()*2-1)*0.015; d[i]=lp*3; }
+      const src=audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+      const filt=audioCtx.createBiquadFilter(); filt.type='lowpass'; filt.frequency.value=520;
+      const osc=audioCtx.createOscillator(); osc.type='sine'; osc.frequency.value=98;
+      const og=audioCtx.createGain(); og.gain.value=0.05;
+      const lfo=audioCtx.createOscillator(); lfo.frequency.value=0.07;
+      const lg=audioCtx.createGain(); lg.gain.value=140;
+      lfo.connect(lg); lg.connect(filt.frequency);
+      src.connect(filt); filt.connect(gain);
+      osc.connect(og); og.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start(); osc.start(); lfo.start();
+      gain.gain.linearRampToValueAtTime(0.16, audioCtx.currentTime+2.5);
+      S.sound=true;
+    } else {
+      gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime+1.2);
+      setTimeout(()=>{ audioCtx.close(); audioCtx=null; },1500);
+      S.sound=false;
+    }
+    e.target.classList.toggle('on',S.sound);
+  };
+
+  // ヒントをそっと消す
+  let hinted=false;
+  function fadeHint(){ if(hinted) return; hinted=true; setTimeout(()=>$('hint').style.opacity=0, 2500); }
+
+  addEventListener('resize',()=>resize(true));
+  resize(false);
+  centerBob();
+  S.vx=220; S.vy=60; // 最初からちょっとだけゆれてる
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
